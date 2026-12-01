@@ -1,6 +1,7 @@
 package com.nivedha.gateway.controller;
 
 import com.nivedha.gateway.service.AuthService;
+import com.nivedha.gateway.service.JwtService;
 import com.nivedha.gateway.service.TokenBlacklistService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final TokenBlacklistService blacklistService;
+    private final JwtService jwtService;
 
     public record AuthRequest(String username, String password) {}
     public record AuthResponse(String token) {}
@@ -33,10 +35,11 @@ public class AuthController {
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
-            // Blacklist for 1 hour
-           // blacklistService.blacklistToken(token, 3600000L);
-            long expiry = jwtService.extractExpiration(token).getTime() - System.currentTimeMillis();
-blacklistService.blacklistToken(token, expiry);
+            // Keep the token blacklisted only as long as it would still be valid
+            long remainingMillis = jwtService.extractExpiration(token).getTime() - System.currentTimeMillis();
+            if (remainingMillis > 0) {
+                blacklistService.blacklistToken(token, remainingMillis);
+            }
         }
         return ResponseEntity.ok("Logged out successfully");
     }
